@@ -1,0 +1,43 @@
+/* Rating star facet tokens, code-split with rating.tsx. */
+.signal-star-full {
+  --star-hi: rgba(49, 55, 57, 0.40);
+  --star-mid: rgba(49, 55, 57, 0.24);
+  --star-lo: rgba(49, 55, 57, 0.11);
+  --star-core: #313739;
+  --star-ridge: rgba(49, 55, 57, 0.62);
+  --star-edge: #313739;
+  --star-rw: 0.7;
+  --star-ew: 1;
+}
+.signal-star-empty {
+  --star-hi: rgba(160, 170, 169, 0.18);
+  --star-mid: rgba(160, 170, 169, 0.10);
+  --star-lo: rgba(160, 170, 169, 0.04);
+  --star-core: #c4cac8;
+  --star-ridge: rgba(160, 170, 169, 0.38);
+  --star-edge: #b4bcbb;
+  --star-rw: 0.65;
+  --star-ew: 0.9;
+}
+.dark .signal-star-full,
+.hybrid .hybrid-dark .signal-star-full {
+  --star-hi: rgba(248, 245, 70, 0.30);
+  --star-mid: rgba(248, 245, 70, 0.16);
+  --star-lo: rgba(248, 245, 70, 0.06);
+  --star-core: #f8f546;
+  --star-ridge: rgba(248, 245, 70, 0.75);
+  --star-edge: #f8f546;
+  --star-rw: 0.7;
+  --star-ew: 1.05;
+}
+.dark .signal-star-empty,
+.hybrid .hybrid-dark .signal-star-empty {
+  --star-hi: rgba(160, 170, 169, 0.15);
+  --star-mid: rgba(160, 170, 169, 0.08);
+  --star-lo: rgba(160, 170, 169, 0.04);
+  --star-core: rgba(160, 170, 169, 0.24);
+  --star-ridge: rgba(160, 170, 169, 0.30);
+  --star-edge: rgba(160, 170, 169, 0.42);
+  --star-rw: 0.65;
+  --star-ew: 0.95;
+}

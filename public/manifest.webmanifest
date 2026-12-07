@@ -1,0 +1,10 @@
+{
+  "name": "Protocol APDS — All-Purpose Design System",
+  "short_name": "APDS",
+  "description": "All-Purpose Design System & component workbench built with React, Tailwind CSS v4, and Radix UI.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1011",
+  "theme_color": "#0e1011"
+}

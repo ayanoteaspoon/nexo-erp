@@ -1,0 +1,73 @@
+/*
+ * ARCHIVED — Cobalt accent (white + blue), the inverse of the Signal system.
+ *
+ * Not imported anywhere. Deferred for a later pass; the 4-way theme switch
+ * in the sidebar already lists "Light · Cobalt" / "Dark · Cobalt" as disabled.
+ *
+ * To revive:
+ *   1. import './styles/archive/cobalt.css' after './index.css' in src/main.tsx
+ *   2. remove 'cobalt' from ARCHIVED_ACCENTS in src/data/theme.ts
+ *   3. design the dark cobalt variant (TODO below) and re-check primary-ink contrast
+ *
+ * Tokens mirror src/index.css; anything not overridden falls back to Signal.
+ */
+:root[data-accent="cobalt"]:not(.dark) {
+  --surface-dim: #eef1f6;
+  --surface: #ffffff;
+  --surface-container-low: #f7f9fc;
+  --surface-container: #eef2f8;
+  --surface-container-high: #e3e9f3;
+  --surface-container-highest: #d6deeb;
+
+  --on-surface: #0f1420;
+  --on-surface-variant: #3e4656;
+  --on-surface-muted: #6b7385;
+
+  --outline-variant: #dbe1ec;
+  --outline: #6b7385;
+
+  --primary: #1f47e6;
+  --primary-hover: #1638c2;
+  --on-primary: #ffffff;
+  --primary-container: #dde5ff;
+  --on-primary-container: #0a1a66;
+
+  --secondary-container: #e3e9f3;
+  --on-secondary-container: #0f1420;
+
+  --tertiary: #0f7a4a;
+  --tertiary-container: #cdf1dd;
+  --on-tertiary-container: #04301c;
+
+  --warning: #b45309;
+  --warning-container: #fdecc8;
+  --on-warning-container: #451a03;
+
+  --danger: #c2261c;
+  --danger-container: #fde0dd;
+  --on-danger-container: #4a0d09;
+
+  --code-bg: #f5f7fb;
+  --code-header: #e9edf5;
+  --scrollbar-thumb: rgba(15, 20, 32, 0.18);
+  --scrollbar-thumb-hover: rgba(15, 20, 32, 0.32);
+  color-scheme: light;
+  --primary-ink: #1f47e6;
+
+  --inverse-surface: #0f1420;
+  --on-inverse-surface: #f7f9fc;
+  --nav-active-bg: #e3e9f3;
+  --nav-active-fg: #0f1420;
+  --nav-active-icon: #1f47e6;
+
+  --signal-yellow: #f2ee2c;
+  --signal-cyan: #1fc6d0;
+  --signal-magenta: #d633c6;
+  --topo-color: rgba(31, 71, 230, 0.08);
+  --topo-color-inverse: rgba(247, 249, 252, 0.1);
+}
+
+/*
+ * TODO(dark cobalt): graphite surfaces + a desaturated blue primary (~#8fa8ff).
+ * :root[data-accent="cobalt"].dark { ... }
+ */

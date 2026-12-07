@@ -1,0 +1,32 @@
+@font-face {
+  font-family: 'Manrope Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(../assets/fonts/manrope-latin.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Archivo Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  font-stretch: 100% 125%;
+  src: url(../assets/fonts/archivo-display.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url(../assets/fonts/jetbrains-mono-latin.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 350 400;
+  font-display: swap;
+  src: url(../assets/fonts/material-symbols-outlined.woff2) format('woff2');
+}
