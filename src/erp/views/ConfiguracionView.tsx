@@ -5,13 +5,36 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { EMPRESA } from '../datos'
+import { guardarConexionDirecta, leerConexionDirecta, limpiarConexionDirecta } from '../motor-dte'
 import { useErp } from '../store'
 
 export function ConfiguracionView() {
   const { modoDte, setModoDte, estadoPiloto, refrescarPiloto, foliosDisponibles, reiniciarDemo } = useErp()
   const [probando, setProbando] = React.useState(false)
+  const inicial = React.useMemo(() => leerConexionDirecta(), [])
+  const [apiUrl, setApiUrl] = React.useState(inicial.url)
+  const [apiKey, setApiKey] = React.useState(inicial.apiKey)
+  const [empresaId, setEmpresaId] = React.useState(inicial.empresaId)
 
   async function handleProbar() {
+    setProbando(true)
+    await refrescarPiloto()
+    setProbando(false)
+  }
+
+  async function handleGuardarConexion(e: React.FormEvent) {
+    e.preventDefault()
+    guardarConexionDirecta({ url: apiUrl, apiKey, empresaId })
+    setProbando(true)
+    await refrescarPiloto()
+    setProbando(false)
+  }
+
+  async function handleLimpiarConexion() {
+    limpiarConexionDirecta()
+    setApiUrl('')
+    setApiKey('')
+    setEmpresaId('1')
     setProbando(true)
     await refrescarPiloto()
     setProbando(false)
@@ -102,6 +125,79 @@ export function ConfiguracionView() {
                 </Button>
               </div>
             </div>
+          </section>
+
+          {/* Conexión directa efímera en localStorage (ideal para GitHub Pages / demo estática) */}
+          <section className="rounded-2xl border border-outline-variant bg-surface-container p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-on-surface">
+                  Conexión directa por API (localStorage)
+                </h3>
+                <p className="mt-0.5 text-[12.5px] text-on-surface-variant">
+                  Se guarda sólo en este navegador (nunca se sube al repositorio). Útil para conectar GitHub Pages a tu
+                  instancia de K-Invoicing con una clave efímera.
+                </p>
+              </div>
+              {estadoPiloto.conectado && estadoPiloto.modoConexion === 'directa' && (
+                <Badge variant="success">Conectado directo</Badge>
+              )}
+            </div>
+
+            <form onSubmit={handleGuardarConexion} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <label className="flex flex-col gap-1 sm:col-span-5">
+                <span className="text-[11.5px] font-medium text-on-surface-variant">API URL</span>
+                <input
+                  type="url"
+                  value={apiUrl}
+                  onChange={(e) => setApiUrl(e.target.value)}
+                  placeholder="https://kinvoicing-desa.kolossus.tech"
+                  className="h-9 rounded-lg border border-outline-variant bg-surface-container-low px-3 font-mono text-[12.5px] text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1 sm:col-span-5">
+                <span className="text-[11.5px] font-medium text-on-surface-variant">API Key / Bearer Token</span>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="kit_… o clave de API"
+                  className="h-9 rounded-lg border border-outline-variant bg-surface-container-low px-3 font-mono text-[12.5px] text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="text-[11.5px] font-medium text-on-surface-variant">Empresa ID</span>
+                <input
+                  type="text"
+                  value={empresaId}
+                  onChange={(e) => setEmpresaId(e.target.value)}
+                  placeholder="1"
+                  className="h-9 rounded-lg border border-outline-variant bg-surface-container-low px-3 font-mono text-[12.5px] text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 sm:col-span-12">
+                <div className="text-[12px] text-on-surface-muted">
+                  {estadoPiloto.error ? (
+                    <span className="text-danger">{estadoPiloto.error}</span>
+                  ) : estadoPiloto.conectado ? (
+                    <span>Conectado a {estadoPiloto.url}</span>
+                  ) : (
+                    <span>Vacío = usa proxy local si existe, o simulación local.</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {(apiUrl || apiKey) && (
+                    <Button type="button" size="sm" variant="neutral" onClick={handleLimpiarConexion} disabled={probando}>
+                      Limpiar
+                    </Button>
+                  )}
+                  <Button type="submit" size="sm" variant="filled" disabled={probando || !apiUrl.trim() || !apiKey.trim()}>
+                    {probando ? 'Conectando…' : 'Guardar y conectar'}
+                  </Button>
+                </div>
+              </div>
+            </form>
           </section>
 
           {/* Cómo cierra el círculo */}

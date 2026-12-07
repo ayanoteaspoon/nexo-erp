@@ -100,16 +100,103 @@ export function validarLocal(
   }
 }
 
+export interface ConexionDirecta {
+  url: string
+  apiKey: string
+  empresaId: string
+}
+
+const CONEXION_STORAGE_KEY = 'nexo-erp-conexion:v1'
+
+export function leerConexionDirecta(): ConexionDirecta {
+  try {
+    const raw = localStorage.getItem(CONEXION_STORAGE_KEY)
+    if (!raw) return { url: '', apiKey: '', empresaId: '1' }
+    const p = JSON.parse(raw) as Partial<ConexionDirecta>
+    return {
+      url: typeof p.url === 'string' ? p.url.trim().replace(/\/+$/, '') : '',
+      apiKey: typeof p.apiKey === 'string' ? p.apiKey.trim() : '',
+      empresaId: typeof p.empresaId === 'string' && p.empresaId.trim() ? p.empresaId.trim() : '1',
+    }
+  } catch {
+    return { url: '', apiKey: '', empresaId: '1' }
+  }
+}
+
+export function guardarConexionDirecta(cfg: ConexionDirecta): void {
+  const limpio: ConexionDirecta = {
+    url: cfg.url.trim().replace(/\/+$/, ''),
+    apiKey: cfg.apiKey.trim(),
+    empresaId: cfg.empresaId.trim() || '1',
+  }
+  try {
+    if (!limpio.url && !limpio.apiKey) {
+      localStorage.removeItem(CONEXION_STORAGE_KEY)
+    } else {
+      localStorage.setItem(CONEXION_STORAGE_KEY, JSON.stringify(limpio))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function limpiarConexionDirecta(): void {
+  try {
+    localStorage.removeItem(CONEXION_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+function tieneConexionDirecta(cfg: ConexionDirecta): boolean {
+  return cfg.url.length > 0 && cfg.apiKey.length > 0
+}
+
 export interface EstadoPiloto {
   conectado: boolean
   url?: string
   ambiente?: string
   foliosDisponibles?: Record<string, number>
   error?: string
+  modoConexion?: 'directa' | 'proxy'
 }
 
-/** Consulta el proxy local (/api/ki/estado) si está configurado en .env.local. */
+/** Consulta conexión directa (localStorage) si está configurada, o el proxy local (/api/ki/estado). */
 export async function consultarEstadoPiloto(): Promise<EstadoPiloto> {
+  const directa = leerConexionDirecta()
+  if (tieneConexionDirecta(directa)) {
+    try {
+      const r = await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/estado`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${directa.apiKey}`,
+        },
+        cache: 'no-store',
+      })
+      if (!r.ok) {
+        return { conectado: false, url: directa.url, modoConexion: 'directa', error: `HTTP ${r.status}` }
+      }
+      const estado = (await r.json()) as {
+        ambienteSii?: string
+        foliosDisponibles?: Record<string, number>
+      }
+      return {
+        conectado: true,
+        url: directa.url,
+        ambiente: estado?.ambienteSii ?? 'certificacion',
+        foliosDisponibles: estado?.foliosDisponibles,
+        modoConexion: 'directa',
+      }
+    } catch {
+      return {
+        conectado: false,
+        url: directa.url,
+        modoConexion: 'directa',
+        error: 'No se pudo conectar (revisa CORS en el servidor API o la URL)',
+      }
+    }
+  }
+
   try {
     const r = await fetch('/api/ki/estado', { cache: 'no-store' })
     if (!r.ok) return { conectado: false, error: `HTTP ${r.status}` }
@@ -125,6 +212,7 @@ export async function consultarEstadoPiloto(): Promise<EstadoPiloto> {
       url: data.url,
       ambiente: data.estado?.ambienteSii ?? 'certificacion',
       foliosDisponibles: data.estado?.foliosDisponibles,
+      modoConexion: 'proxy',
     }
   } catch {
     return { conectado: false }
@@ -136,11 +224,22 @@ export async function validarEnPiloto(
   cliente: Cliente
 ): Promise<ResultadoValidacion> {
   const payload = construirPayloadDte(pedido, cliente)
-  const r = await fetch('/api/ki/validar', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  const directa = leerConexionDirecta()
+  const r = tieneConexionDirecta(directa)
+    ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/validar`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${directa.apiKey}`,
+        },
+        body: JSON.stringify(payload),
+      })
+    : await fetch('/api/ki/validar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
   const j = (await r.json().catch(() => ({}))) as {
     emitible?: boolean
     folioPropuesto?: number
@@ -181,16 +280,54 @@ export async function emitirEnPiloto(
   error?: string
 }> {
   const payload = { ...construirPayloadDte(pedido, cliente), emitir: true, entregarAlReceptor: true }
-  const r = await fetch('/api/ki/emitir', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify(payload),
-  })
+  const directa = leerConexionDirecta()
+  const r = tieneConexionDirecta(directa)
+    ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${directa.apiKey}`,
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+      })
+    : await fetch('/api/ki/emitir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(payload),
+      })
   const j = (await r.json().catch(() => ({}))) as {
     documento?: { id: number; folio: number | null; estado: string; trackId: string | null }
     error?: string
   }
   if ((r.status === 200 || r.status === 201 || r.status === 202) && j.documento) {
+    if (tieneConexionDirecta(directa) && cliente.email.trim()) {
+      const docId = j.documento.id
+      const destinatario = cliente.email.trim()
+      void (async () => {
+        for (let i = 0; i < 15; i++) {
+          const st = await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${docId}`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${directa.apiKey}` },
+          })
+          const d = (await st.json().catch(() => null)) as { documento?: { estado?: string }; estado?: string } | null
+          const estado = d?.documento?.estado ?? d?.estado
+          if (estado && ['issued', 'sent', 'accepted', 'accepted_with_reparos'].includes(estado)) {
+            await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${docId}/intercambio/entregas`, {
+              method: 'POST',
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${directa.apiKey}`,
+              },
+              body: JSON.stringify({ destinatario }),
+            })
+            return
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+        }
+      })().catch(() => {})
+    }
     return {
       ok: true,
       documentoId: j.documento.id,
