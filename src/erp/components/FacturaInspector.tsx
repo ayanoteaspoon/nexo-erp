@@ -1,9 +1,12 @@
+import * as React from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { Spinner } from '@/components/ui/spinner'
 import { Timeline } from '@/components/ui/stepper'
 import { AppShell } from '@/components/patterns/app-shell'
-import { DTE_META, EMPRESA, formatFecha, pesos, type EstadoSii, type FacturaDte } from '../datos'
+import { formatFecha, pesos, type EstadoSii, type FacturaDte } from '../datos'
+import { descargarPdfPiloto } from '../motor-dte'
 import { useErp } from '../store'
 
 export function badgeEstadoSii(estado: EstadoSii) {
@@ -28,7 +31,7 @@ export function FacturaInspector({
 }: {
   factura: FacturaDte | null
 }) {
-  const { clientePorId, pedidos } = useErp()
+  const { clientePorId } = useErp()
 
   if (!factura) {
     return (
@@ -40,7 +43,6 @@ export function FacturaInspector({
   }
 
   const cli = clientePorId(factura.clienteId)
-  const ped = pedidos.find((p) => p.id === factura.pedidoId)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -102,104 +104,74 @@ export function FacturaInspector({
           </Timeline.Root>
         </div>
 
-        {/* Representación impresa DTE */}
+        {/* Representación impresa: el PDF real de K-Invoicing, nunca una imitación */}
         <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h4 className="text-[12px] font-semibold uppercase tracking-wider text-on-surface-muted">
-              Representación impresa
-            </h4>
-            {factura.origen === 'api_piloto' && factura.documentoKiId && (
-              <Button
-                variant="neutral"
-                size="sm"
-                onClick={() => window.open(`/api/ki/pdf/${factura.documentoKiId}`, '_blank')}
-              >
-                <Icon name="open_in_new" size={14} />
-                PDF oficial
-              </Button>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-outline-variant bg-white p-4 text-[#0f172a] shadow-xs">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
-              <div className="min-w-0">
-                <p className="text-[12px] font-bold uppercase">{EMPRESA.razonSocial}</p>
-                <p className="text-[10.5px] text-slate-600">{EMPRESA.giro}</p>
-                <p className="text-[10.5px] text-slate-500">
-                  {EMPRESA.direccion}, {EMPRESA.comuna}
-                </p>
-              </div>
-              <div className="shrink-0 border-2 border-red-700 px-2.5 py-1.5 text-center text-red-700">
-                <p className="text-[10px] font-bold">R.U.T.: {EMPRESA.rut}</p>
-                <p className="text-[9.5px] font-bold uppercase">
-                  {DTE_META[factura.tipo].nombre}
-                </p>
-                <p className="font-mono text-[11px] font-bold">N° {factura.folio ?? '—'}</p>
-              </div>
+          <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-on-surface-muted">
+            Representación impresa
+          </h4>
+          {factura.origen === 'api_piloto' && factura.documentoKiId && factura.folio ? (
+            <PdfReal documentoId={factura.documentoKiId} folio={factura.folio} />
+          ) : (
+            <div className="rounded-xl border border-dashed border-outline-variant p-4 text-[12.5px] text-on-surface-muted">
+              {factura.origen === 'api_piloto'
+                ? 'K-Invoicing genera el PDF apenas la factura queda emitida con folio.'
+                : 'Documento histórico de demostración: no fue emitido por K-Invoicing y no tiene PDF.'}
             </div>
-
-            <div className="mt-2.5 grid grid-cols-2 gap-1 text-[10.5px] text-slate-700">
-              <p className="truncate">
-                <span className="font-semibold">Señor(es):</span> {cli?.razonSocial}
-              </p>
-              <p className="text-right font-mono">
-                <span className="font-semibold">RUT:</span> {cli?.rut}
-              </p>
-              <p className="truncate">
-                <span className="font-semibold">Dirección:</span> {cli?.direccion || '—'}
-              </p>
-              <p className="text-right">
-                <span className="font-semibold">Comuna:</span> {cli?.comuna}
-              </p>
-            </div>
-
-            <table className="mt-3 w-full border-collapse text-[10.5px]">
-              <thead>
-                <tr className="border-y border-slate-300 bg-slate-50 text-left text-slate-600">
-                  <th className="py-1 pr-2">Descripción</th>
-                  <th className="py-1 text-right">Cant.</th>
-                  <th className="py-1 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(ped?.lineas ?? []).map((l, idx) => (
-                  <tr key={idx} className="border-b border-slate-100">
-                    <td className="py-1 pr-2">{l.nombre}</td>
-                    <td className="py-1 text-right tabular-nums">{l.cantidad}</td>
-                    <td className="py-1 text-right font-mono tabular-nums">{pesos(l.cantidad * l.precio)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="mt-3 flex items-end justify-between gap-3">
-              <div className="rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-center">
-                <div className="mx-auto h-8 w-24 bg-[repeating-linear-gradient(90deg,#1e293b_0_2px,transparent_2px_4px,#1e293b_4px_5px,transparent_5px_8px)] opacity-80" />
-                <p className="mt-1 text-[8.5px] font-medium text-slate-500">Timbre Electrónico SII</p>
-              </div>
-              <div className="space-y-0.5 text-right text-[10.5px]">
-                {factura.tipo === 33 ? (
-                  <>
-                    <p>
-                      Neto: <span className="font-mono tabular-nums">{pesos(factura.montoNeto)}</span>
-                    </p>
-                    <p>
-                      IVA (19%): <span className="font-mono tabular-nums">{pesos(factura.iva)}</span>
-                    </p>
-                  </>
-                ) : (
-                  <p>
-                    Exento: <span className="font-mono tabular-nums">{pesos(factura.montoExento)}</span>
-                  </p>
-                )}
-                <p className="border-t border-slate-300 pt-0.5 text-[12px] font-bold">
-                  Total: <span className="font-mono tabular-nums">{pesos(factura.montoTotal)}</span>
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function PdfReal({ documentoId, folio }: { documentoId: number; folio: number }) {
+  const [estado, setEstado] = React.useState<
+    { fase: 'cargando' } | { fase: 'listo'; url: string } | { fase: 'error'; mensaje: string }
+  >({ fase: 'cargando' })
+
+  React.useEffect(() => {
+    let url: string | null = null
+    let vivo = true
+    setEstado({ fase: 'cargando' })
+    descargarPdfPiloto(documentoId)
+      .then((blob) => {
+        url = URL.createObjectURL(blob)
+        if (vivo) setEstado({ fase: 'listo', url })
+      })
+      .catch((e: unknown) => {
+        if (vivo) setEstado({ fase: 'error', mensaje: e instanceof Error ? e.message : 'No se pudo obtener el PDF' })
+      })
+    return () => {
+      vivo = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [documentoId, folio])
+
+  if (estado.fase === 'cargando') {
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-outline-variant p-4 text-[12.5px] text-on-surface-muted">
+        <Spinner size={16} /> Descargando el PDF desde K-Invoicing…
+      </div>
+    )
+  }
+  if (estado.fase === 'error') {
+    return (
+      <div className="rounded-xl bg-danger-container/60 p-3 text-[12.5px] text-on-danger-container">
+        No se pudo obtener el PDF: {estado.mensaje}
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <iframe
+        title={`PDF factura N° ${folio}`}
+        src={estado.url}
+        className="h-[560px] w-full rounded-xl border border-outline-variant bg-white"
+      />
+      <Button variant="neutral" size="sm" className="self-end" onClick={() => window.open(estado.url, '_blank')}>
+        <Icon name="open_in_new" size={14} />
+        Abrir PDF
+      </Button>
     </div>
   )
 }

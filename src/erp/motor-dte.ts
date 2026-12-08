@@ -372,3 +372,18 @@ export async function entregarAlReceptorPiloto(documentoId: number, destinatario
     body: JSON.stringify({ destinatario: destinatario.trim() }),
   }).catch(() => {})
 }
+
+/** El PDF real (representación impresa) que genera K-Invoicing. Existe desde que el documento está emitido. */
+export async function descargarPdfPiloto(documentoId: number): Promise<Blob> {
+  const directa = leerConexionDirecta()
+  const r = tieneConexionDirecta(directa)
+    ? await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}/pdf`, {
+        headers: { Accept: 'application/pdf', Authorization: `Bearer ${directa.apiKey}` },
+        cache: 'no-store',
+      })
+    : await fetch(`/api/ki/pdf/${documentoId}`, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`K-Invoicing respondió HTTP ${r.status}`)
+  const blob = await r.blob()
+  if (!blob.type.includes('pdf')) throw new Error('K-Invoicing no devolvió un PDF')
+  return blob
+}
