@@ -75,7 +75,7 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
             Emitir {pedidos.length === 1 ? '1 factura electrónica' : `${pedidos.length} facturas electrónicas`}
           </DialogTitle>
           <DialogDescription>
-            Se generará un documento tributario (DTE) por cada nota de venta seleccionada con los datos ya registrados en
+            Se generará un documento tributario (DTE) por cada orden de venta seleccionada con los datos ya registrados en
             el ERP.
           </DialogDescription>
         </DialogHeader>
@@ -83,7 +83,7 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
         {/* Indicador de pasos */}
         <div className="grid grid-cols-3 gap-2 text-[12px]">
           {[
-            { n: 1, label: 'Revisar notas', done: paso !== 'revisar', active: paso === 'revisar' },
+            { n: 1, label: 'Revisar órdenes', done: paso !== 'revisar', active: paso === 'revisar' },
             { n: 2, label: 'Verificar datos SII', done: paso === 'validado' || paso === 'emitiendo', active: paso === 'validando' },
             { n: 3, label: 'Emitir y timbrar', done: false, active: paso === 'emitiendo' },
           ].map((s) => (
@@ -105,7 +105,7 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
           ))}
         </div>
 
-        {/* Lista de notas */}
+        {/* Lista de órdenes */}
         <div className="max-h-[42vh] divide-y divide-outline-variant overflow-y-auto rounded-2xl border border-outline-variant bg-surface-dialog-card">
           {pedidos.map((p) => {
             const c = clientePorId(p.clienteId)

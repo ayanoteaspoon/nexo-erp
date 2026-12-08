@@ -12,8 +12,10 @@ import {
   type TipoDte,
 } from './datos'
 import {
+  consultarDocumentoPiloto,
   consultarEstadoPiloto,
   emitirEnPiloto,
+  entregarAlReceptorPiloto,
   validarEnPiloto,
   validarLocal,
   type EstadoPiloto,
@@ -91,14 +93,23 @@ function horaAhora(): string {
   return `${HOY} ${hh}:${mm}:${ss}`
 }
 
+type AvisoErp = { title: string; description?: string; variant?: 'default' | 'success' | 'danger' | 'loading' }
+
+const ESTADOS_RECIBIDOS = ['sent', 'accepted', 'accepted_with_reparos']
+const ESTADOS_FINALES = ['accepted', 'accepted_with_reparos', 'rejected']
+const SEGUIMIENTO_INTERVALO_MS = 1500
+const SEGUIMIENTO_MAX_MS = 5 * 60 * 1000
+
 const ErpContext = React.createContext<ErpContextValue | null>(null)
 
 export function ErpProvider({
   children,
   onNotify,
+  onUpdateNotify,
 }: {
   children: React.ReactNode
-  onNotify?: (msg: { title: string; description?: string; variant?: 'default' | 'success' | 'danger' }) => void
+  onNotify?: (msg: AvisoErp) => string | void
+  onUpdateNotify?: (id: string, msg: AvisoErp) => void
 }) {
   const [data, setData] = React.useState<PersistedState>(cargarEstado)
   const [modoDte, setModoDte] = React.useState<ModoDte>('local')
@@ -172,9 +183,126 @@ export function ErpProvider({
     [data.clientes, data.pedidos, data.proximoFolio, estadoPiloto.conectado, modoDte]
   )
 
+  const actualizarFactura = React.useCallback((id: string, cambio: (f: FacturaDte) => FacturaDte) => {
+    setData((prev) => ({ ...prev, facturas: prev.facturas.map((f) => (f.id === id ? cambio(f) : f)) }))
+  }, [])
+
+  /** POST de emisión y seguimiento del estado en K-Invoicing, con un toast que espera hasta que el SII lo recibe. */
+  const seguirEmisionPiloto = React.useCallback(
+    async (p: Pedido, c: Cliente, key: string): Promise<void> => {
+      const aviso = (msg: AvisoErp, id?: string): string | undefined => {
+        if (id && onUpdateNotify) {
+          onUpdateNotify(id, msg)
+          return id
+        }
+        return onNotify?.(msg) ?? undefined
+      }
+      let toastId = aviso({ title: `Emitiendo factura ${p.id}`, description: `${c.razonSocial} · en cola`, variant: 'loading' })
+
+      const res = await emitirEnPiloto(p, c, key).catch((e: unknown) => ({
+        ok: false as const,
+        error: e instanceof Error ? e.message : 'Sin conexión con K-Invoicing',
+        documentoId: undefined,
+      }))
+      if (!res.ok || res.documentoId === undefined) {
+        // Se deshace la factura provisoria: la orden vuelve a quedar por facturar.
+        setData((prev) => ({
+          ...prev,
+          pedidos: prev.pedidos.map((x) => (x.id === p.id ? { ...x, estado: 'por_facturar' } : x)),
+          facturas: prev.facturas.filter((f) => f.id !== p.id),
+        }))
+        aviso({ title: `No se pudo emitir ${p.id}`, description: res.error, variant: 'danger' }, toastId)
+        return
+      }
+
+      const documentoId = res.documentoId
+      actualizarFactura(p.id, (f) => ({
+        ...f,
+        documentoKiId: documentoId,
+        glosaSii: 'En cola en K-Invoicing',
+        eventos: [...f.eventos, { titulo: 'Aceptada por K-Invoicing', detalle: `Documento #${documentoId} en cola`, hora: horaAhora(), tono: 'tonal' }],
+      }))
+
+      let ultimoEstado = 'queued'
+      let entregaPedida = false
+      let recibidaAvisada = false
+      const inicio = Date.now()
+
+      while (Date.now() - inicio < SEGUIMIENTO_MAX_MS) {
+        await new Promise((r) => window.setTimeout(r, SEGUIMIENTO_INTERVALO_MS))
+        const d = await consultarDocumentoPiloto(documentoId)
+        if (!d) continue
+
+        if (d.estado !== ultimoEstado) {
+          ultimoEstado = d.estado
+          const evento =
+            d.estado === 'issued'
+              ? { titulo: 'DTE emitido y timbrado', detalle: `Folio N° ${d.folio ?? '—'} firmado`, tono: 'tonal' as const }
+              : d.estado === 'sent'
+                ? { titulo: 'Recibido por el SII', detalle: `Track ID ${d.trackId ?? '—'}`, tono: 'tonal' as const }
+                : d.estado === 'accepted' || d.estado === 'accepted_with_reparos'
+                  ? { titulo: 'Aceptado por el SII', detalle: d.estado === 'accepted' ? 'Sin reparos' : 'Con reparos', tono: 'success' as const }
+                  : d.estado === 'rejected'
+                    ? { titulo: 'Rechazado por el SII', detalle: d.mensaje ?? 'Revisar en K-Invoicing', tono: 'danger' as const }
+                    : null
+          actualizarFactura(p.id, (f) => ({
+            ...f,
+            estado: (d.estado as EstadoSii) ?? f.estado,
+            folio: d.folio ?? f.folio,
+            trackId: d.trackId ?? f.trackId,
+            glosaSii: d.mensaje ?? evento?.detalle ?? f.glosaSii,
+            eventos: evento ? [...f.eventos, { ...evento, hora: horaAhora() }] : f.eventos,
+          }))
+        }
+
+        if (!entregaPedida && c.email.trim() && ['issued', ...ESTADOS_RECIBIDOS].includes(d.estado)) {
+          entregaPedida = true
+          void entregarAlReceptorPiloto(documentoId, c.email)
+        }
+
+        if (!recibidaAvisada) {
+          if (d.estado === 'rejected') {
+            aviso({ title: `Factura ${p.id} rechazada por el SII`, description: d.mensaje ?? undefined, variant: 'danger' }, toastId)
+            return
+          }
+          if (ESTADOS_RECIBIDOS.includes(d.estado)) {
+            recibidaAvisada = true
+            aviso(
+              {
+                title: `Factura N° ${d.folio ?? '—'} recibida por el SII`,
+                description: `${c.razonSocial} · Track ID ${d.trackId ?? '—'}`,
+                variant: 'success',
+              },
+              toastId
+            )
+          } else {
+            const paso =
+              d.estado === 'issued'
+                ? `Folio N° ${d.folio ?? '—'} firmado · enviando al SII`
+                : d.estado === 'awaiting_folios'
+                  ? d.mensaje ?? 'Esperando folios'
+                  : 'en cola'
+            toastId = aviso({ title: `Emitiendo factura ${p.id}`, description: `${c.razonSocial} · ${paso}`, variant: 'loading' }, toastId)
+          }
+        }
+
+        if (ESTADOS_FINALES.includes(d.estado)) return
+      }
+
+      if (!recibidaAvisada) {
+        aviso(
+          { title: `Factura ${p.id} sigue en proceso`, description: 'Revisa su estado en K-Invoicing.', variant: 'default' },
+          toastId
+        )
+      }
+    },
+    [actualizarFactura, onNotify, onUpdateNotify]
+  )
+
   const emitirPedidos = React.useCallback(
     async (ids: string[]): Promise<FacturaDte[]> => {
       const creadas: FacturaDte[] = []
+      const seguimientos: Array<() => Promise<void>> = []
       const foliosLocales = { ...data.proximoFolio }
 
       for (const id of ids) {
@@ -187,31 +315,27 @@ export function ErpProvider({
         const key = `nexo-erp-${p.id}`
 
         if (modoDte === 'piloto' && estadoPiloto.conectado) {
-          const res = await emitirEnPiloto(p, c, key)
-          if (!res.ok) {
-            onNotify?.({ title: `No se pudo emitir ${p.id}`, description: res.error, variant: 'danger' })
-            continue
-          }
+          // Asíncrono: la factura aparece al instante en cola y se sigue en segundo plano.
           const nueva: FacturaDte = {
             id: p.id,
             pedidoId: p.id,
             clienteId: p.clienteId,
             tipo: p.tipoDte,
-            folio: res.folio ?? null,
+            folio: null,
             fechaEmision: HOY,
             fechaVencimiento: sumarDias(HOY, 30),
             ...tot,
-            estado: (res.estado as EstadoSii) ?? 'queued',
-            trackId: res.trackId ?? null,
-            glosaSii: 'Solicitud aceptada en ambiente de certificación SII',
+            estado: 'queued',
+            trackId: null,
+            glosaSii: 'Enviando a K-Invoicing…',
             origen: 'api_piloto',
-            documentoKiId: res.documentoId,
             idempotencyKey: key,
             eventos: [
-              { titulo: 'Solicitud de emisión enviada', detalle: `Nota ${p.id} aceptada para timbraje`, hora: horaAhora(), tono: 'tonal' },
+              { titulo: 'Solicitud de emisión enviada', detalle: `Orden ${p.id} enviada a K-Invoicing`, hora: horaAhora(), tono: 'tonal' },
             ],
           }
           creadas.push(nueva)
+          seguimientos.push(() => seguirEmisionPiloto(p, c, key))
         } else {
           const folio = foliosLocales[p.tipoDte]++
           const trackId = String(4092000000 + Math.floor(Math.random() * 899999))
@@ -230,7 +354,7 @@ export function ErpProvider({
             origen: 'api_local',
             idempotencyKey: key,
             eventos: [
-              { titulo: 'Emisión solicitada', detalle: `Nota ${p.id} enviada al motor tributario`, hora: horaAhora(), tono: 'tonal' },
+              { titulo: 'Emisión solicitada', detalle: `Orden ${p.id} enviada al motor tributario`, hora: horaAhora(), tono: 'tonal' },
             ],
           }
           creadas.push(nueva)
@@ -319,9 +443,12 @@ export function ErpProvider({
         }))
       }
 
+      // Se lanzan después de registrar las facturas, sin esperar: el diálogo se cierra de inmediato.
+      for (const seguir of seguimientos) void seguir()
+
       return creadas
     },
-    [data.clientes, data.pedidos, data.proximoFolio, estadoPiloto.conectado, modoDte, onNotify]
+    [data.clientes, data.pedidos, data.proximoFolio, estadoPiloto.conectado, modoDte, onNotify, seguirEmisionPiloto]
   )
 
   const reiniciarDemo = React.useCallback(() => {

@@ -386,7 +386,7 @@ export function generarDatosIniciales(): { pedidos: Pedido[]; facturas: FacturaD
       glosaSii: 'EPR · Envío procesado y aceptado por el SII',
       origen: 'historico',
       eventos: [
-        { titulo: 'Nota de venta cerrada', detalle: `Orden ${p.id} aprobada para facturación`, hora: `${p.fecha} 17:10`, tono: 'default' },
+        { titulo: 'Orden de venta cerrada', detalle: `Orden ${p.id} aprobada para facturación`, hora: `${p.fecha} 17:10`, tono: 'default' },
         { titulo: 'DTE emitido y timbrado', detalle: `Tipo ${p.tipoDte} · Folio N° ${folio}`, hora: `${fechaEmision} 09:14`, tono: 'tonal' },
         { titulo: 'Enviado al SII', detalle: `Track ID ${trackId}`, hora: `${fechaEmision} 09:15`, tono: 'tonal' },
         { titulo: 'Aceptado por el SII', detalle: 'Documento tributario válido sin reparos', hora: `${fechaEmision} 09:17`, tono: 'success' },
@@ -460,7 +460,7 @@ export function generarDatosIniciales(): { pedidos: Pedido[]; facturas: FacturaD
 
   facturas.sort((a, b) => b.fechaEmision.localeCompare(a.fechaEmision) || (b.folio ?? 0) - (a.folio ?? 0))
 
-  // Diciembre: notas de venta listas para facturar hoy + abiertas en curso.
+  // Diciembre: órdenes de venta listas para facturar hoy + abiertas en curso.
   const diciembre: Pedido[] = [
     {
       id: 'NV-1100',

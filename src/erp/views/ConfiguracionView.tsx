@@ -214,7 +214,7 @@ export function ConfiguracionView() {
                   1. Recursos ya mapeados
                 </div>
                 <p className="mt-1.5 text-[12px] leading-relaxed text-on-surface-variant">
-                  Clientes (RUT, giro, dirección), catálogo (afecto/exento) y notas de venta siguen viviendo en tu ERP
+                  Clientes (RUT, giro, dirección), catálogo (afecto/exento) y órdenes de venta siguen viviendo en tu ERP
                   actual.
                 </p>
               </div>

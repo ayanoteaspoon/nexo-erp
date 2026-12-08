@@ -53,7 +53,7 @@ export function FacturaInspector({
             {badgeEstadoSii(factura.estado)}
           </div>
           <p className="truncate text-[12px] text-on-surface-muted">
-            Nota {factura.pedidoId} · {cli?.razonSocial}
+            Orden {factura.pedidoId} · {cli?.razonSocial}
           </p>
         </div>
         <AppShell.InspectorClose label="Cerrar detalle" />

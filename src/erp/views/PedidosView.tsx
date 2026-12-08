@@ -151,14 +151,14 @@ export function PedidosView({
       <Page.Header>
         <Page.Leading>
           <SidebarTrigger />
-          <Page.Title>Notas de venta</Page.Title>
+          <Page.Title>Órdenes de venta</Page.Title>
         </Page.Leading>
       </Page.Header>
 
       <div className="flex-1 overflow-y-auto py-5">
         <Page.Body className="flex flex-col gap-4">
           <DataTable
-            caption="Notas de venta"
+            caption="Órdenes de venta"
             columns={columns}
             data={visibles}
             getRowId={(r) => r.id}

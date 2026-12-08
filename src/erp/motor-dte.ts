@@ -31,7 +31,7 @@ export interface PayloadDte {
 }
 
 /**
- * Mapeo 1-a-1 desde una Nota de Venta + Cliente del ERP al contrato de emisión
+ * Mapeo 1-a-1 desde una Orden de Venta + Cliente del ERP al contrato de emisión
  * de K-Invoicing (POST /api/dte/empresas/{id}/documentos).
  */
 export function construirPayloadDte(pedido: Pedido, cliente: Cliente): PayloadDte {
@@ -61,7 +61,7 @@ export function construirPayloadDte(pedido: Pedido, cliente: Cliente): PayloadDt
       ...(pedido.ordenCompra
         ? [{ tipoDocumento: '801', folio: pedido.ordenCompra.numero, fecha: pedido.ordenCompra.fecha, razon: 'Orden de compra del cliente' }]
         : []),
-      { tipoDocumento: 'NV', folio: pedido.id, fecha: pedido.fecha, razon: 'Nota de venta ERP' },
+      { tipoDocumento: 'NV', folio: pedido.id, fecha: pedido.fecha, razon: 'Orden de venta ERP' },
     ],
   }
 }
@@ -88,7 +88,7 @@ export function validarLocal(
     errores.push({ campo: 'receptorDireccion', mensaje: 'La dirección fiscal es obligatoria para el SII' })
   }
   if (!cliente.comuna.trim()) errores.push({ campo: 'receptorComuna', mensaje: 'Falta la comuna del receptor' })
-  if (pedido.lineas.length === 0) errores.push({ campo: 'lineas', mensaje: 'La nota de venta no tiene ítems' })
+  if (pedido.lineas.length === 0) errores.push({ campo: 'lineas', mensaje: 'La orden de venta no tiene ítems' })
 
   const totales = totalesPedido(pedido)
   return {
@@ -302,32 +302,6 @@ export async function emitirEnPiloto(
     error?: string
   }
   if ((r.status === 200 || r.status === 201 || r.status === 202) && j.documento) {
-    if (tieneConexionDirecta(directa) && cliente.email.trim()) {
-      const docId = j.documento.id
-      const destinatario = cliente.email.trim()
-      void (async () => {
-        for (let i = 0; i < 15; i++) {
-          const st = await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${docId}`, {
-            headers: { Accept: 'application/json', Authorization: `Bearer ${directa.apiKey}` },
-          })
-          const d = (await st.json().catch(() => null)) as { documento?: { estado?: string }; estado?: string } | null
-          const estado = d?.documento?.estado ?? d?.estado
-          if (estado && ['issued', 'sent', 'accepted', 'accepted_with_reparos'].includes(estado)) {
-            await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${docId}/intercambio/entregas`, {
-              method: 'POST',
-              headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${directa.apiKey}`,
-              },
-              body: JSON.stringify({ destinatario }),
-            })
-            return
-          }
-          await new Promise((resolve) => setTimeout(resolve, 1500))
-        }
-      })().catch(() => {})
-    }
     return {
       ok: true,
       documentoId: j.documento.id,
@@ -337,4 +311,60 @@ export async function emitirEnPiloto(
     }
   }
   return { ok: false, error: j.error ?? `Error HTTP ${r.status}` }
+}
+
+export interface DocumentoPiloto {
+  estado: string
+  folio: number | null
+  trackId: string | null
+  mensaje: string | null
+}
+
+/** Detalle de un documento en K-Invoicing (GET …/documentos/{id}). Devuelve null si no se pudo consultar. */
+export async function consultarDocumentoPiloto(documentoId: number): Promise<DocumentoPiloto | null> {
+  const directa = leerConexionDirecta()
+  try {
+    const r = tieneConexionDirecta(directa)
+      ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${directa.apiKey}` },
+          cache: 'no-store',
+        })
+      : await fetch(`/api/ki/documentos/${documentoId}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    const j = (await r.json().catch(() => null)) as {
+      estado?: string
+      folio?: number | null
+      trackId?: string | null
+      emision?: { mensaje?: string | null }
+      documento?: { estado?: string; folio?: number | null; trackId?: string | null }
+    } | null
+    const estado = j?.estado ?? j?.documento?.estado
+    if (!estado) return null
+    return {
+      estado,
+      folio: j?.folio ?? j?.documento?.folio ?? null,
+      trackId: j?.trackId ?? j?.documento?.trackId ?? null,
+      mensaje: j?.emision?.mensaje ?? null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Pide la entrega al receptor (PDF + XML por correo). Sólo en conexión directa:
+ * en modo proxy el servidor de desarrollo ya la pide al emitir.
+ */
+export async function entregarAlReceptorPiloto(documentoId: number, destinatario: string): Promise<void> {
+  const directa = leerConexionDirecta()
+  if (!tieneConexionDirecta(directa) || !destinatario.trim()) return
+  await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}/intercambio/entregas`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${directa.apiKey}`,
+    },
+    body: JSON.stringify({ destinatario: destinatario.trim() }),
+  }).catch(() => {})
 }

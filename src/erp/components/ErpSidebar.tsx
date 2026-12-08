@@ -49,7 +49,7 @@ function ErpMenus({
         <Sidebar.Item icon="dashboard" label="Panel" active={is('panel')} onSelect={() => onSelectSection('panel')} />
         <Sidebar.Item
           icon="summarize"
-          label="Notas de venta"
+          label="Órdenes de venta"
           active={is('pedidos')}
           onSelect={() => onSelectSection('pedidos')}
         >

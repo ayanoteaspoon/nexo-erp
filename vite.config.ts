@@ -170,6 +170,16 @@ function kinvoicingProxyPlugin(env: Record<string, string>): Plugin {
           return
         }
 
+        const docMatch = url.match(/^\/api\/ki\/documentos\/(\d+)$/)
+        if (req.method === 'GET' && docMatch) {
+          const r = await pedirKi(`/api/dte/empresas/${empresaId}/documentos/${docMatch[1]}`)
+          const text = await r.text()
+          res.statusCode = r.status
+          res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json')
+          res.end(text)
+          return
+        }
+
         const pdfMatch = url.match(/^\/api\/ki\/pdf\/(\d+)$/)
         if (req.method === 'GET' && pdfMatch) {
           const r = await pedirKi(`/api/dte/empresas/${empresaId}/documentos/${pdfMatch[1]}/pdf`, {

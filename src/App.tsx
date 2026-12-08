@@ -23,13 +23,33 @@ export default function App() {
   })
   const [toasts, setToasts] = useState<ToastItem[]>([])
 
-  const notify = useCallback((toast: Omit<ToastItem, 'id'>) => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    setToasts((prev) => [...prev.slice(-3), { ...toast, id }])
+  const programarCierre = useCallback((id: string, ms: number) => {
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 4200)
+    }, ms)
   }, [])
+
+  /** Un toast `loading` queda abierto hasta que `updateToast` lo cambie a otra variante. */
+  const notify = useCallback(
+    (toast: Omit<ToastItem, 'id'>): string => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      setToasts((prev) => [...prev.slice(-3), { ...toast, id }])
+      if (toast.variant !== 'loading') programarCierre(id, 4200)
+      return id
+    },
+    [programarCierre]
+  )
+
+  const updateToast = useCallback(
+    (id: string, cambios: Omit<ToastItem, 'id'>) => {
+      setToasts((prev) => {
+        if (!prev.some((t) => t.id === id)) return [...prev.slice(-3), { ...cambios, id }]
+        return prev.map((t) => (t.id === id ? { ...cambios, id } : t))
+      })
+      if (cambios.variant !== 'loading') programarCierre(id, 6000)
+    },
+    [programarCierre]
+  )
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
@@ -38,7 +58,7 @@ export default function App() {
   return (
     <ThemeProvider state={theme.state} actions={theme.actions}>
       <AppShell.Provider>
-        <ErpProvider onNotify={notify}>
+        <ErpProvider onNotify={notify} onUpdateNotify={updateToast}>
           <ErpShell notify={notify} toasts={toasts} onDismissToast={dismissToast} />
         </ErpProvider>
       </AppShell.Provider>
@@ -51,7 +71,7 @@ function ErpShell({
   toasts,
   onDismissToast,
 }: {
-  notify: (toast: Omit<ToastItem, 'id'>) => void
+  notify: (toast: Omit<ToastItem, 'id'>) => string
   toasts: ToastItem[]
   onDismissToast: (id: string) => void
 }) {
@@ -101,16 +121,12 @@ function ErpShell({
 
   const handleEmitido = useCallback(
     (ids: string[]) => {
-      notify({
-        title: ids.length === 1 ? 'Factura en proceso de emisión' : `${ids.length} facturas en proceso de emisión`,
-        description: 'Siguiendo timbraje y respuesta del SII en vivo.',
-      })
       if (ids[0]) {
         setSection('facturas')
         abrirFactura(ids[0])
       }
     },
-    [abrirFactura, notify]
+    [abrirFactura]
   )
 
   const sidebarProps = {

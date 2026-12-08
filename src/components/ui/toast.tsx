@@ -1,12 +1,13 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { Icon } from './icon'
+import { Spinner } from './spinner'
 
 export interface ToastItem {
   id: string
   title: string
   description?: string
-  variant?: 'default' | 'success' | 'danger'
+  variant?: 'default' | 'success' | 'danger' | 'loading'
   actionLabel?: string
   onAction?: () => void
 }
@@ -86,6 +87,9 @@ function ToastCard({
               : 'bg-surface-floating text-on-surface ring-outline-variant'
           )}
         >
+          {toast.variant === 'loading' ? (
+            <Spinner size={18} className="shrink-0 text-primary-ink" />
+          ) : (
           <Icon
             name={
               toast.variant === 'success'
@@ -104,6 +108,7 @@ function ToastCard({
                   : 'text-primary-ink'
             )}
           />
+          )}
           <div className="min-w-0 flex-1">
             <div className="font-medium leading-snug">{toast.title}</div>
             {toast.description && (

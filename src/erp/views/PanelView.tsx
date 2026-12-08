@@ -160,7 +160,7 @@ export function PanelView({
               value={pesos(reporte.rcv.iva)}
             />
             <KpiTile
-              label={`Por facturar (${reporte.porFacturar.length} notas)`}
+              label={`Por facturar (${reporte.porFacturar.length} órdenes)`}
               value={pesos(reporte.montoPorFacturar)}
             />
             <KpiTile
@@ -329,7 +329,7 @@ export function PanelView({
             <section className="rounded-2xl border border-outline-variant bg-surface-container p-4 xl:col-span-2">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-[16px] font-semibold text-on-surface">Notas de venta pendientes de facturación</h3>
+                  <h3 className="text-[16px] font-semibold text-on-surface">Órdenes de venta pendientes de facturación</h3>
                   <p className="text-[13.5px] text-on-surface-muted">
                     Operaciones cerradas listas para emisión de DTE (33 / 34)
                   </p>
@@ -342,7 +342,7 @@ export function PanelView({
 
               {reporte.porFacturar.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-outline-variant py-8 text-center text-[14px] text-on-surface-muted">
-                  Sin notas pendientes de facturación.
+                  Sin órdenes pendientes de facturación.
                 </div>
               ) : (
                 <div className="divide-y divide-outline-variant overflow-hidden rounded-xl border border-outline-variant">
