@@ -76,7 +76,7 @@ function ErpShell({
   onDismissToast: (id: string) => void
 }) {
   const { closeDrawer, setInspectorOpen } = useAppShellActions()
-  const { pedidos, clientes, facturas, modoDte, estadoPiloto } = useErp()
+  const { pedidos, clientes, facturas, estadoPiloto } = useErp()
 
   const [section, setSection] = useState<ErpSection>('panel')
   const isFirstVisit = useFirstVisit(section)
@@ -134,7 +134,6 @@ function ErpShell({
     onSelectSection: navigate,
     pendientesFacturar,
     clientesIncompletos,
-    modoDte,
     pilotoConectado: estadoPiloto.conectado,
     onNuevaFacturaRapida: () => navigate('pedidos'),
   }

@@ -9,7 +9,7 @@ import { guardarConexionDirecta, leerConexionDirecta, limpiarConexionDirecta } f
 import { useErp } from '../store'
 
 export function ConfiguracionView() {
-  const { modoDte, setModoDte, estadoPiloto, refrescarPiloto, foliosDisponibles, reiniciarDemo } = useErp()
+  const { estadoPiloto, refrescarPiloto, foliosDisponibles, reiniciarDemo } = useErp()
   const [probando, setProbando] = React.useState(false)
   const inicial = React.useMemo(() => leerConexionDirecta(), [])
   const [apiUrl, setApiUrl] = React.useState(inicial.url)
@@ -62,8 +62,10 @@ export function ConfiguracionView() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-[16px] font-semibold text-on-surface">Motor DTE conectado</h2>
-                  <Badge variant="success">Activo</Badge>
+                  <h2 className="text-[16px] font-semibold text-on-surface">
+                    {estadoPiloto.conectado ? 'Motor DTE conectado' : 'Motor DTE sin conexión'}
+                  </h2>
+                  {estadoPiloto.conectado ? <Badge variant="success">Activo</Badge> : <Badge variant="outlined">Sin conexión</Badge>}
                 </div>
                 <p className="mt-1 text-[13px] text-on-surface-variant">
                   Integración directa vía API con <strong>K-Invoicing</strong> (tecnología propia de Kolossus, sin
@@ -85,46 +87,23 @@ export function ConfiguracionView() {
               <div className="rounded-xl bg-surface-container-low p-3.5">
                 <span className="text-[11.5px] text-on-surface-muted">Ambiente SII</span>
                 <p className="mt-0.5 font-medium text-on-surface">
-                  {modoDte === 'piloto' && estadoPiloto.conectado
-                    ? `Piloto · SII ${estadoPiloto.ambiente ?? 'certificación'}`
-                    : 'Demostración local (SII certificación)'}
+                  {estadoPiloto.conectado
+                    ? `K-Invoicing · SII ${estadoPiloto.ambiente ?? 'certificación'}`
+                    : 'Sin conexión con K-Invoicing'}
                 </p>
                 <p className="font-mono text-[11.5px] text-on-surface-muted">
-                  {estadoPiloto.url ?? 'Sin .env.local (modo autónomo)'}
+                  {estadoPiloto.url ?? 'Configura la API abajo'}
                 </p>
               </div>
               <div className="rounded-xl bg-surface-container-low p-3.5">
                 <span className="text-[11.5px] text-on-surface-muted">Folios CAF disponibles</span>
                 <p className="mt-0.5 font-mono text-[14px] font-semibold text-on-surface">
-                  34: {foliosDisponibles[34]} · 33: {foliosDisponibles[33]}
+                  34: {foliosDisponibles[34] ?? '—'} · 33: {foliosDisponibles[33] ?? '—'}
                 </p>
-                <p className="text-[11.5px] text-on-surface-muted">Asignación automática al emitir</p>
+                <p className="text-[11.5px] text-on-surface-muted">{estadoPiloto.conectado ? 'Informados por K-Invoicing' : 'Sin conexión'}</p>
               </div>
             </div>
 
-            {/* Selector de modo */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant pt-4">
-              <div className="text-[12.5px] text-on-surface-variant">
-                Modo de operación del conector:
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={modoDte === 'local' ? 'filled' : 'neutral'}
-                  onClick={() => setModoDte('local')}
-                >
-                  Simulación local (datos de demo)
-                </Button>
-                <Button
-                  size="sm"
-                  variant={modoDte === 'piloto' ? 'filled' : 'neutral'}
-                  disabled={!estadoPiloto.conectado}
-                  onClick={() => setModoDte('piloto')}
-                >
-                  K-Invoicing Piloto (SII Certificación)
-                </Button>
-              </div>
-            </div>
           </section>
 
           {/* Conexión directa efímera en localStorage (ideal para GitHub Pages / demo estática) */}

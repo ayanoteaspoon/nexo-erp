@@ -9,7 +9,6 @@ export interface ErpSidebarProps {
   onSelectSection: (section: ErpSection) => void
   pendientesFacturar: number
   clientesIncompletos: number
-  modoDte: 'local' | 'piloto'
   pilotoConectado: boolean
   onNuevaFacturaRapida: () => void
 }
@@ -38,7 +37,6 @@ function ErpMenus({
   onSelectSection,
   pendientesFacturar,
   clientesIncompletos,
-  modoDte,
   pilotoConectado,
 }: Omit<ErpSidebarProps, 'onNuevaFacturaRapida'>) {
   const is = (s: ErpSection) => activeSection === s
@@ -86,14 +84,14 @@ function ErpMenus({
             <Icon
               name="settings"
               size={19}
-              className={modoDte === 'piloto' && pilotoConectado ? 'text-tertiary' : undefined}
+              className={pilotoConectado ? 'text-tertiary' : undefined}
             />
           }
           label="Facturación SII"
           active={is('configuracion')}
           onSelect={() => onSelectSection('configuracion')}
         >
-          <Sidebar.Dot label={modoDte === 'piloto' && pilotoConectado ? 'Conectado al piloto SII' : 'Motor DTE activo'} />
+          {pilotoConectado && <Sidebar.Dot label="Conectado a K-Invoicing" />}
         </Sidebar.Item>
       </Sidebar.Menu>
     </Sidebar.Menus>

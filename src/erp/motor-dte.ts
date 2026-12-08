@@ -74,32 +74,6 @@ export interface ResultadoValidacion {
   errores: Array<{ campo: string; mensaje: string }>
 }
 
-/** Validación en seco (local): comprueba los mismos campos obligatorios que exige el SII. */
-export function validarLocal(
-  pedido: Pedido,
-  cliente: Cliente,
-  proximoFolio: Record<TipoDte, number>
-): ResultadoValidacion {
-  const errores: Array<{ campo: string; mensaje: string }> = []
-  if (!cliente.rut.trim()) errores.push({ campo: 'receptorRut', mensaje: 'Falta el RUT del cliente' })
-  if (!cliente.razonSocial.trim()) errores.push({ campo: 'receptorRazonSocial', mensaje: 'Falta la razón social' })
-  if (!cliente.giro.trim()) errores.push({ campo: 'receptorGiro', mensaje: 'Falta el giro comercial' })
-  if (!cliente.direccion.trim()) {
-    errores.push({ campo: 'receptorDireccion', mensaje: 'La dirección fiscal es obligatoria para el SII' })
-  }
-  if (!cliente.comuna.trim()) errores.push({ campo: 'receptorComuna', mensaje: 'Falta la comuna del receptor' })
-  if (pedido.lineas.length === 0) errores.push({ campo: 'lineas', mensaje: 'La orden de venta no tiene ítems' })
-
-  const totales = totalesPedido(pedido)
-  return {
-    pedidoId: pedido.id,
-    ok: errores.length === 0,
-    folioPropuesto: errores.length === 0 ? proximoFolio[pedido.tipoDte] : undefined,
-    totales,
-    errores,
-  }
-}
-
 export interface ConexionDirecta {
   url: string
   apiKey: string

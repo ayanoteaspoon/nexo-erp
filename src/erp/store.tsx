@@ -17,20 +17,15 @@ import {
   emitirEnPiloto,
   entregarAlReceptorPiloto,
   validarEnPiloto,
-  validarLocal,
   type EstadoPiloto,
   type ResultadoValidacion,
 } from './motor-dte'
-
-export type ModoDte = 'local' | 'piloto'
 
 export interface ErpContextValue {
   clientes: Cliente[]
   pedidos: Pedido[]
   facturas: FacturaDte[]
-  foliosDisponibles: Record<TipoDte, number>
-  modoDte: ModoDte
-  setModoDte: (modo: ModoDte) => void
+  foliosDisponibles: Record<TipoDte, number | null>
   estadoPiloto: EstadoPiloto
   refrescarPiloto: () => Promise<void>
   clientePorId: (id: string) => Cliente | undefined
@@ -112,7 +107,6 @@ export function ErpProvider({
   onUpdateNotify?: (id: string, msg: AvisoErp) => void
 }) {
   const [data, setData] = React.useState<PersistedState>(cargarEstado)
-  const [modoDte, setModoDte] = React.useState<ModoDte>('local')
   const [estadoPiloto, setEstadoPiloto] = React.useState<EstadoPiloto>({ conectado: false })
 
   React.useEffect(() => {
@@ -126,9 +120,6 @@ export function ErpProvider({
   const refrescarPiloto = React.useCallback(async () => {
     const est = await consultarEstadoPiloto()
     setEstadoPiloto(est)
-    if (est.conectado) {
-      setModoDte('piloto')
-    }
   }, [])
 
   React.useEffect(() => {
@@ -162,25 +153,31 @@ export function ErpProvider({
   const validarPedidos = React.useCallback(
     async (ids: string[]): Promise<ResultadoValidacion[]> => {
       const results: ResultadoValidacion[] = []
-      const foliosTemp = { ...data.proximoFolio }
       for (const id of ids) {
         const p = data.pedidos.find((x) => x.id === id)
         if (!p) continue
         const c = data.clientes.find((x) => x.id === p.clienteId)
         if (!c) continue
-        if (modoDte === 'piloto' && estadoPiloto.conectado) {
+        // Sin K-Invoicing no hay validación real ni folio: se dice, no se simula.
+        const sinConexion = (mensaje: string): ResultadoValidacion => ({
+          pedidoId: p.id,
+          ok: false,
+          totales: totalesPedido(p),
+          errores: [{ campo: 'api', mensaje }],
+        })
+        if (!estadoPiloto.conectado) {
+          results.push(sinConexion('Sin conexión con K-Invoicing. Configura la API en Facturación SII.'))
+          continue
+        }
+        try {
           results.push(await validarEnPiloto(p, c))
-        } else {
-          // Simula breve latencia de validación tributaria
-          await new Promise((res) => window.setTimeout(res, 180))
-          const v = validarLocal(p, c, foliosTemp)
-          if (v.ok) foliosTemp[p.tipoDte] += 1
-          results.push(v)
+        } catch {
+          results.push(sinConexion('No se pudo contactar a K-Invoicing. Revisa la conexión en Facturación SII.'))
         }
       }
       return results
     },
-    [data.clientes, data.pedidos, data.proximoFolio, estadoPiloto.conectado, modoDte]
+    [data.clientes, data.pedidos, estadoPiloto.conectado]
   )
 
   const actualizarFactura = React.useCallback((id: string, cambio: (f: FacturaDte) => FacturaDte) => {
@@ -303,7 +300,15 @@ export function ErpProvider({
     async (ids: string[]): Promise<FacturaDte[]> => {
       const creadas: FacturaDte[] = []
       const seguimientos: Array<() => Promise<void>> = []
-      const foliosLocales = { ...data.proximoFolio }
+
+      if (!estadoPiloto.conectado) {
+        onNotify?.({
+          title: 'No se puede emitir',
+          description: 'Sin conexión con K-Invoicing. Configura la API en Facturación SII.',
+          variant: 'danger',
+        })
+        return creadas
+      }
 
       for (const id of ids) {
         const p = data.pedidos.find((x) => x.id === id)
@@ -314,7 +319,7 @@ export function ErpProvider({
         const tot = totalesPedido(p)
         const key = `nexo-erp-${p.id}`
 
-        if (modoDte === 'piloto' && estadoPiloto.conectado) {
+        {
           // Asíncrono: la factura aparece al instante en cola y se sigue en segundo plano.
           const nueva: FacturaDte = {
             id: p.id,
@@ -336,93 +341,6 @@ export function ErpProvider({
           }
           creadas.push(nueva)
           seguimientos.push(() => seguirEmisionPiloto(p, c, key))
-        } else {
-          const folio = foliosLocales[p.tipoDte]++
-          const trackId = String(4092000000 + Math.floor(Math.random() * 899999))
-          const nueva: FacturaDte = {
-            id: p.id,
-            pedidoId: p.id,
-            clienteId: p.clienteId,
-            tipo: p.tipoDte,
-            folio: null,
-            fechaEmision: HOY,
-            fechaVencimiento: sumarDias(HOY, 30),
-            ...tot,
-            estado: 'queued',
-            trackId: null,
-            glosaSii: 'Procesando firma electrónica y timbre CAF…',
-            origen: 'api_local',
-            idempotencyKey: key,
-            eventos: [
-              { titulo: 'Emisión solicitada', detalle: `Orden ${p.id} enviada al motor tributario`, hora: horaAhora(), tono: 'tonal' },
-            ],
-          }
-          creadas.push(nueva)
-
-          // Progresión realista asíncrona: queued → issued → sent → accepted
-          window.setTimeout(() => {
-            setData((prev) => ({
-              ...prev,
-              facturas: prev.facturas.map((f) =>
-                f.id === p.id
-                  ? {
-                      ...f,
-                      folio,
-                      estado: 'issued',
-                      glosaSii: `Folio N° ${folio} timbrado y firmado`,
-                      eventos: [
-                        ...f.eventos,
-                        { titulo: 'DTE emitido y timbrado', detalle: `Tipo ${p.tipoDte} · Folio N° ${folio} (CAF)`, hora: horaAhora(), tono: 'tonal' },
-                      ],
-                    }
-                  : f
-              ),
-            }))
-          }, 700)
-
-          window.setTimeout(() => {
-            setData((prev) => ({
-              ...prev,
-              facturas: prev.facturas.map((f) =>
-                f.id === p.id
-                  ? {
-                      ...f,
-                      estado: 'sent',
-                      trackId,
-                      glosaSii: `Sobre enviado al SII · Track ID ${trackId}`,
-                      eventos: [
-                        ...f.eventos,
-                        { titulo: 'Enviado al SII', detalle: `EnvioDTE recibido · Track ID ${trackId}`, hora: horaAhora(), tono: 'tonal' },
-                      ],
-                    }
-                  : f
-              ),
-            }))
-          }, 1600)
-
-          window.setTimeout(() => {
-            setData((prev) => ({
-              ...prev,
-              facturas: prev.facturas.map((f) =>
-                f.id === p.id
-                  ? {
-                      ...f,
-                      estado: 'accepted',
-                      glosaSii: 'EPR · Envío procesado y aceptado por el SII',
-                      eventos: [
-                        ...f.eventos,
-                        { titulo: 'Aceptado por el SII', detalle: 'Documento tributario válido sin reparos', hora: horaAhora(), tono: 'success' },
-                      ],
-                    }
-                  : f
-              ),
-            }))
-            onNotify?.({
-              title: `Factura ${p.tipoDte} N° ${folio} aceptada por el SII`,
-              description: `${c.razonSocial} · Track ID ${trackId}`,
-              variant: 'success',
-            })
-          }, 2800)
         }
       }
 
@@ -432,14 +350,6 @@ export function ErpProvider({
           ...prev,
           pedidos: prev.pedidos.map((p) => (idsEmitidos.has(p.id) ? { ...p, estado: 'facturado' } : p)),
           facturas: [...creadas, ...prev.facturas.filter((f) => !idsEmitidos.has(f.pedidoId))],
-          proximoFolio: foliosLocales,
-          foliosDisponibles: {
-            33: prev.foliosDisponibles[33] - creadas.filter((f) => f.tipo === 33).length,
-            34: prev.foliosDisponibles[34] - creadas.filter((f) => f.tipo === 34).length,
-            61: prev.foliosDisponibles[61] - creadas.filter((f) => f.tipo === 61).length,
-            52: prev.foliosDisponibles[52] - creadas.filter((f) => f.tipo === 52).length,
-            39: prev.foliosDisponibles[39] - creadas.filter((f) => f.tipo === 39).length,
-          },
         }))
       }
 
@@ -448,7 +358,7 @@ export function ErpProvider({
 
       return creadas
     },
-    [data.clientes, data.pedidos, data.proximoFolio, estadoPiloto.conectado, modoDte, onNotify, seguirEmisionPiloto]
+    [data.clientes, data.pedidos, estadoPiloto.conectado, onNotify, seguirEmisionPiloto]
   )
 
   const reiniciarDemo = React.useCallback(() => {
@@ -462,18 +372,12 @@ export function ErpProvider({
     onNotify?.({ title: 'Datos de demostración reiniciados' })
   }, [onNotify])
 
-  const foliosEfectivos = React.useMemo<Record<TipoDte, number>>(() => {
-    if (modoDte === 'piloto' && estadoPiloto.conectado && estadoPiloto.foliosDisponibles) {
-      return {
-        33: estadoPiloto.foliosDisponibles['33'] ?? data.foliosDisponibles[33],
-        34: estadoPiloto.foliosDisponibles['34'] ?? data.foliosDisponibles[34],
-        61: estadoPiloto.foliosDisponibles['61'] ?? data.foliosDisponibles[61],
-        52: estadoPiloto.foliosDisponibles['52'] ?? data.foliosDisponibles[52],
-        39: estadoPiloto.foliosDisponibles['39'] ?? data.foliosDisponibles[39],
-      }
-    }
-    return data.foliosDisponibles
-  }, [data.foliosDisponibles, estadoPiloto, modoDte])
+  /** Folios que informa K-Invoicing; null cuando no hay conexión (no se inventan). */
+  const foliosEfectivos = React.useMemo<Record<TipoDte, number | null>>(() => {
+    const f = estadoPiloto.conectado ? estadoPiloto.foliosDisponibles : undefined
+    const de = (t: TipoDte) => (f && typeof f[String(t)] === 'number' ? f[String(t)] : null)
+    return { 33: de(33), 34: de(34), 61: de(61), 52: de(52), 39: de(39) }
+  }, [estadoPiloto])
 
   const value = React.useMemo<ErpContextValue>(
     () => ({
@@ -481,8 +385,6 @@ export function ErpProvider({
       pedidos: data.pedidos,
       facturas: data.facturas,
       foliosDisponibles: foliosEfectivos,
-      modoDte,
-      setModoDte,
       estadoPiloto,
       refrescarPiloto,
       clientePorId,
@@ -504,7 +406,6 @@ export function ErpProvider({
       estadoPiloto,
       facturaDePedido,
       foliosEfectivos,
-      modoDte,
       refrescarPiloto,
       reiniciarDemo,
       validarPedidos,

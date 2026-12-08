@@ -148,6 +148,7 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
                           </li>
                         ))}
                       </ul>
+                      {v.errores.some((e) => e.campo !== 'api') && (
                       <button
                         type="button"
                         onClick={() => {
@@ -158,6 +159,7 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
                       >
                         Completar ficha en Clientes →
                       </button>
+                      )}
                     </div>
                   )}
                 </div>

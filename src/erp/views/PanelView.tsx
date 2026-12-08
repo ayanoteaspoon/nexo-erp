@@ -28,6 +28,10 @@ export function PanelView({
   onFacturarPedido: (pedidoId: string) => void
 }) {
   const { pedidos, facturas, clientes, foliosDisponibles, clientePorId } = useErp()
+  const estadoFolios = React.useMemo(() => {
+    const entradas = Object.entries(foliosDisponibles).filter(([, n]) => n !== null) as Array<[string, number]>
+    return { conocidos: entradas.length, agotados: entradas.filter(([, n]) => n <= 0).map(([t]) => t) }
+  }, [foliosDisponibles])
   const [periodo, setPeriodo] = React.useState<Periodo>('6m')
 
   const reporte = React.useMemo(() => {
@@ -251,7 +255,7 @@ export function PanelView({
                         {row.meta.restaVenta ? `−${pesos(row.total)}` : pesos(row.total)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-[13px] tabular-nums text-on-surface-muted">
-                        {row.folios} disp.
+                        {row.folios === null ? '—' : `${row.folios} disp.`}
                       </td>
                     </tr>
                   ))}
@@ -403,15 +407,31 @@ export function PanelView({
                     </div>
                   </li>
                 )}
-                <li className="flex items-start gap-2.5 rounded-xl bg-tertiary-container/45 p-3.5 text-on-tertiary-container">
-                  <Icon name="check_circle" size={19} className="mt-0.5 shrink-0" />
-                  <div>
-                    <p className="font-medium">Stock CAF operativo en los 5 tipos DTE</p>
-                    <p className="text-[12.5px] opacity-85">
-                      Sin riesgo de quiebre de folios para cierre de diciembre.
-                    </p>
-                  </div>
-                </li>
+                {estadoFolios.conocidos === 0 ? (
+                  <li className="flex items-start gap-2.5 rounded-xl bg-surface-container-high p-3.5 text-on-surface-variant">
+                    <Icon name="info" size={19} className="mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-medium">Folios CAF sin información</p>
+                      <p className="text-[12.5px] opacity-85">K-Invoicing no está conectado; configúralo en Facturación SII.</p>
+                    </div>
+                  </li>
+                ) : estadoFolios.agotados.length > 0 ? (
+                  <li className="flex items-start gap-2.5 rounded-xl bg-danger-container/50 p-3.5 text-on-danger-container">
+                    <Icon name="error" size={19} className="mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-medium">Sin folios CAF para DTE {estadoFolios.agotados.join(', ')}</p>
+                      <p className="text-[12.5px] opacity-85">Según K-Invoicing. Hay que cargar un CAF antes de emitir esos tipos.</p>
+                    </div>
+                  </li>
+                ) : (
+                  <li className="flex items-start gap-2.5 rounded-xl bg-tertiary-container/45 p-3.5 text-on-tertiary-container">
+                    <Icon name="check_circle" size={19} className="mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-medium">Folios CAF disponibles</p>
+                      <p className="text-[12.5px] opacity-85">Según K-Invoicing, para los tipos que informa.</p>
+                    </div>
+                  </li>
+                )}
               </ul>
             </section>
           </div>
