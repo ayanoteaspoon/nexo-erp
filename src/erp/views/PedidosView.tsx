@@ -70,7 +70,7 @@ export function PedidosView({
   const columns = React.useMemo(
     () => [
       col.accessor('id', {
-        header: 'Nota',
+        header: 'Orden',
         meta: { mono: true },
         cell: (info) => <span className="font-mono font-semibold text-on-surface">{info.getValue()}</span>,
       }),
@@ -163,7 +163,7 @@ export function PedidosView({
             data={visibles}
             getRowId={(r) => r.id}
             selectable={filtro === 'por_facturar'}
-            searchPlaceholder="Buscar nota, cliente, RUT o concepto…"
+            searchPlaceholder="Buscar orden, cliente, RUT o concepto…"
             initialPageSize={10}
             toolbar={
               <Tabs value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>

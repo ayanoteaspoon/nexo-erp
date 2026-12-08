@@ -45,6 +45,16 @@ interface PersistedState {
   facturas: FacturaDte[]
   proximoFolio: Record<TipoDte, number>
   foliosDisponibles: Record<TipoDte, number>
+  /**
+   * Prefijo de las Idempotency-Key. Se mantiene mientras dure esta tanda de datos (un doble clic
+   * o un reintento no duplica) y cambia con "Reiniciar datos demo", para poder repetir la demo
+   * sin que K-Invoicing devuelva la factura de un ensayo anterior.
+   */
+  tanda?: string
+}
+
+function nuevaTanda(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
 function crearEstadoInicial(): PersistedState {
@@ -52,6 +62,7 @@ function crearEstadoInicial(): PersistedState {
   const maxOf = (tipo: TipoDte, base: number) =>
     facturas.filter((f) => f.tipo === tipo).reduce((m, f) => Math.max(m, f.folio ?? 0), base)
   return {
+    tanda: nuevaTanda(),
     clientes: CLIENTES_INICIALES.map((c) => ({ ...c })),
     pedidos,
     facturas,
@@ -74,7 +85,7 @@ function cargarEstado(): PersistedState {
     if (!Array.isArray(parsed.clientes) || !Array.isArray(parsed.pedidos) || !Array.isArray(parsed.facturas)) {
       return crearEstadoInicial()
     }
-    return parsed
+    return parsed.tanda ? parsed : { ...parsed, tanda: nuevaTanda() }
   } catch {
     return crearEstadoInicial()
   }
@@ -317,7 +328,7 @@ export function ErpProvider({
         if (!c) continue
 
         const tot = totalesPedido(p)
-        const key = `nexo-erp-${p.id}`
+        const key = `nexo-erp-${data.tanda}-${p.id}`
 
         {
           // Asíncrono: la factura aparece al instante en cola y se sigue en segundo plano.
@@ -358,7 +369,7 @@ export function ErpProvider({
 
       return creadas
     },
-    [data.clientes, data.pedidos, estadoPiloto.conectado, onNotify, seguirEmisionPiloto]
+    [data.clientes, data.pedidos, data.tanda, estadoPiloto.conectado, onNotify, seguirEmisionPiloto]
   )
 
   const reiniciarDemo = React.useCallback(() => {
