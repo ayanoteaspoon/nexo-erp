@@ -161,7 +161,7 @@ npm run preview      # serve the build
 | `npm run bench -- shots …` / `compare` | Pixel diff across themes and viewports |
 | `npm run bench -- bundle` | Payload, chunk sizes and first-load coverage |
 
-CI (`.github/workflows/deploy.yml`) runs tests, the icon check and the build, then deploys `main` to GitHub Pages.
+Nexo is not deployed: run it locally with `npm run dev` (or `npm run build && npm run preview`). K-Invoicing does not allow CORS, so the browser's calls to the API go through the local server's pass-through (`/api/ki-pasarela`), using the URL and API key entered in **Facturación SII**.
 
 ## Roadmap
 

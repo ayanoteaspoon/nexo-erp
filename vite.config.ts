@@ -79,6 +79,40 @@ function kinvoicingProxyPlugin(env: Record<string, string>): Plugin {
   function attachMiddleware(middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void }) {
     middlewares.use(async (req, res, next) => {
       const url = (req.url || '').split('?')[0]
+
+      // Pasarela: reenvía tal cual a la URL de K-Invoicing que el navegador guardó
+      // (con su propia API key), para esquivar CORS cuando se corre Nexo en local.
+      if (url.startsWith('/api/ki-pasarela/')) {
+        const destino = String(req.headers['x-ki-destino'] || '').replace(/\/+$/, '')
+        if (!/^https?:\/\/[^/]+$/.test(destino)) {
+          sendJson(res, 400, { error: 'X-KI-Destino debe ser la URL base de K-Invoicing' })
+          return
+        }
+        try {
+          const headers: Record<string, string> = {}
+          for (const h of ['authorization', 'content-type', 'accept', 'idempotency-key']) {
+            const v = req.headers[h]
+            if (typeof v === 'string' && v) headers[h] = v
+          }
+          const metodo = req.method || 'GET'
+          const r = await fetch(`${destino}${(req.url || '').slice('/api/ki-pasarela'.length)}`, {
+            method: metodo,
+            headers,
+            body: metodo === 'GET' || metodo === 'HEAD' ? undefined : await readBody(req),
+          })
+          const buf = Buffer.from(await r.arrayBuffer())
+          res.statusCode = r.status
+          res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json')
+          res.setHeader('X-KI-Pasarela', '1')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(buf)
+        } catch (err) {
+          res.setHeader('X-KI-Pasarela', '1')
+          sendJson(res, 502, { error: `Pasarela: ${(err as Error).message}` })
+        }
+        return
+      }
+
       if (!url.startsWith('/api/ki/')) {
         next()
         return

@@ -84,7 +84,13 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
         <div className="grid grid-cols-3 gap-2 text-[12px]">
           {[
             { n: 1, label: 'Revisar órdenes', done: paso !== 'revisar', active: paso === 'revisar' },
-            { n: 2, label: 'Verificar datos SII', done: paso === 'validado' || paso === 'emitiendo', active: paso === 'validando' },
+            {
+              n: 2,
+              label: 'Verificar datos SII',
+              done: (paso === 'validado' && todosValidos) || paso === 'emitiendo',
+              failed: paso === 'validado' && !todosValidos,
+              active: paso === 'validando',
+            },
             { n: 3, label: 'Emitir y timbrar', done: false, active: paso === 'emitiendo' },
           ].map((s) => (
             <div
@@ -92,13 +98,15 @@ export function EmitirDialog({ open, onOpenChange, pedidos, onEmitido, onIrAClie
               className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${
                 s.active
                   ? 'border-primary bg-primary-container/50 text-on-primary-container font-medium'
+                  : 'failed' in s && s.failed
+                    ? 'border-danger/35 bg-danger-container/50 text-on-danger-container'
                   : s.done
                     ? 'border-tertiary/30 bg-tertiary-container/40 text-on-tertiary-container'
                     : 'border-outline-variant bg-surface-container text-on-surface-muted'
               }`}
             >
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-[11px] font-semibold text-on-surface">
-                {s.done ? '✓' : s.n}
+                {'failed' in s && s.failed ? '✕' : s.done ? '✓' : s.n}
               </span>
               <span className="truncate">{s.label}</span>
             </div>

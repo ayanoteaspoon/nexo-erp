@@ -126,6 +126,36 @@ function tieneConexionDirecta(cfg: ConexionDirecta): boolean {
   return cfg.url.length > 0 && cfg.apiKey.length > 0
 }
 
+/**
+ * Llama a K-Invoicing con la URL y la API key guardadas. Primero directo desde el
+ * navegador; si el servidor no permite CORS (la llamada falla antes de responder),
+ * repite la misma petición por la pasarela del servidor local de Nexo
+ * (`npm run dev` / `npm run preview`), que la reenvía sin restricciones de CORS.
+ * En GitHub Pages no hay pasarela: ahí sólo funciona si K-Invoicing permite CORS.
+ */
+let usarPasarela: boolean | null = null
+
+async function fetchKi(cfg: ConexionDirecta, ruta: string, init: RequestInit = {}): Promise<Response> {
+  const pasarela = () =>
+    fetch(`./api/ki-pasarela${ruta}`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string> | undefined), 'X-KI-Destino': cfg.url },
+    })
+  if (usarPasarela) return pasarela()
+  try {
+    const r = await fetch(`${cfg.url}${ruta}`, init)
+    usarPasarela = false
+    return r
+  } catch (errorDirecto) {
+    const r = await pasarela().catch(() => null)
+    if (r && r.headers.get('X-KI-Pasarela') === '1') {
+      usarPasarela = true
+      return r
+    }
+    throw errorDirecto
+  }
+}
+
 export interface EstadoPiloto {
   conectado: boolean
   url?: string
@@ -140,7 +170,7 @@ export async function consultarEstadoPiloto(): Promise<EstadoPiloto> {
   const directa = leerConexionDirecta()
   if (tieneConexionDirecta(directa)) {
     try {
-      const r = await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/estado`, {
+      const r = await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/estado`, {
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${directa.apiKey}`,
@@ -166,7 +196,7 @@ export async function consultarEstadoPiloto(): Promise<EstadoPiloto> {
         conectado: false,
         url: directa.url,
         modoConexion: 'directa',
-        error: 'No se pudo conectar (revisa CORS en el servidor API o la URL)',
+        error: 'No se pudo conectar. Si es GitHub Pages, K-Invoicing no permite CORS: abre Nexo con npm run dev.',
       }
     }
   }
@@ -200,7 +230,7 @@ export async function validarEnPiloto(
   const payload = construirPayloadDte(pedido, cliente)
   const directa = leerConexionDirecta()
   const r = tieneConexionDirecta(directa)
-    ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/validar`, {
+    ? await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/documentos/validar`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -256,7 +286,7 @@ export async function emitirEnPiloto(
   const payload = { ...construirPayloadDte(pedido, cliente), emitir: true, entregarAlReceptor: true }
   const directa = leerConexionDirecta()
   const r = tieneConexionDirecta(directa)
-    ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos`, {
+    ? await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/documentos`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -299,7 +329,7 @@ export async function consultarDocumentoPiloto(documentoId: number): Promise<Doc
   const directa = leerConexionDirecta()
   try {
     const r = tieneConexionDirecta(directa)
-      ? await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}`, {
+      ? await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}`, {
           headers: { Accept: 'application/json', Authorization: `Bearer ${directa.apiKey}` },
           cache: 'no-store',
         })
@@ -332,7 +362,7 @@ export async function consultarDocumentoPiloto(documentoId: number): Promise<Doc
 export async function entregarAlReceptorPiloto(documentoId: number, destinatario: string): Promise<void> {
   const directa = leerConexionDirecta()
   if (!tieneConexionDirecta(directa) || !destinatario.trim()) return
-  await fetch(`${directa.url}/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}/intercambio/entregas`, {
+  await fetchKi(directa, `/api/dte/empresas/${directa.empresaId}/documentos/${documentoId}/intercambio/entregas`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
