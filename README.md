@@ -1,3 +1,48 @@
+# Nexo ERP · demo de K-Invoicing
+
+Nexo es un ERP de demostración que emite facturas reales a través de la API REST de **K-Invoicing**, contra el piloto en el ambiente de certificación del SII (`https://kinvoicing-desa.kolossus.tech`). Es la demo de la presentación final.
+
+> **Con Claude Code:** clona el repo, abre `claude` en la carpeta y dile *"ayúdame a levantar la demo de K-Invoicing"*. Sigue estos mismos pasos ([`CLAUDE.md`](CLAUDE.md)).
+
+## Levantar la demo
+
+Necesitas Node 20 o superior y una cuenta en el piloto de K-Invoicing.
+
+1. **Instalar y correr:**
+   ```bash
+   git clone https://github.com/ayanoteaspoon/nexo-erp.git
+   cd nexo-erp
+   npm install
+   npm run dev
+   ```
+   Abre la URL que muestra Vite (por defecto `http://localhost:5173`). Nexo **solo funciona local**: el piloto no permite CORS, así que el servidor de Vite hace de pasarela (`/api/ki-pasarela`).
+2. **Crear tu clave de API:** entra al piloto, menú **Claves de API**, y crea una para la empresa *Kolossus Asesorías SpA* (empresa ID `1`). Copia la clave `kik_…`: se muestra una sola vez.
+3. **Conectar Nexo:** en Nexo, menú **Facturación SII**, completa *API URL* (`https://kinvoicing-desa.kolossus.tech`), *API Key* (tu clave) y *Empresa ID* (`1`), y aprieta **Guardar y conectar**. El punto verde junto a *Facturación SII* indica que quedó conectado. La clave queda solo en el `localStorage` de tu navegador; no la subas al repo.
+4. **Antes de cada ensayo:** en **Facturación SII**, aprieta **Reiniciar datos demo**. Vuelven las órdenes de venta por facturar y se genera una tanda nueva, para que la API no confunda la emisión con una anterior (idempotencia).
+
+## El recorrido
+
+Sigue el guion de la presentación (sección 5, Demo):
+
+1. **Órdenes de venta → Por facturar.**
+2. **NV-1105** (Transportes Pehuén): *Emitir factura → Verificar datos*. K-Invoicing la rechaza porque falta la dirección del receptor. Cierra con `Esc`.
+3. **NV-1102** (Inmobiliaria Costa Serena): *Emitir factura → Verificar datos* (folio propuesto en verde) *→ Emitir factura*.
+4. Un aviso queda esperando: la factura se firma en segundos y el SII la recibe más o menos un minuto después; el aviso se pone verde (*recibida por el SII*).
+5. En **Facturas (DTE) → Ver DTE**, Nexo muestra el PDF real que generó K-Invoicing. En el piloto, la factura aparece arriba en *Documentos*.
+
+**Ojo:** cada emisión es real. Gasta un folio de la empresa y se envía al SII de certificación. K-Invoicing además manda el correo al receptor: el de *Inmobiliaria Costa Serena* está en `src/erp/datos.ts`; cámbialo por el tuyo si quieres recibirlo en el ensayo.
+
+## Si algo falla
+
+| Síntoma | Qué revisar |
+| --- | --- |
+| *Sin conexión con K-Invoicing* al verificar | La clave o la URL en **Facturación SII**; que `npm run dev` siga corriendo. |
+| `401` al conectar | La clave está mal copiada o fue revocada: crea otra. |
+| La orden no vuelve a *Por facturar* | **Reiniciar datos demo**. |
+| El aviso no se pone verde | Abre la factura en el piloto: si dice *Pendiente de conciliación*, el envío al SII quedó incierto y K-Invoicing no lo reenvía hasta conciliarlo contra el portal del SII. Emite otra orden para seguir. |
+
+---
+
 # Protocol APDS
 
 **All-Purpose Design System**: a fast React + Vite + Tailwind CSS v4 + Radix UI component system, plus a reference workbench app built entirely from it.

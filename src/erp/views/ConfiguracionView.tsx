@@ -162,7 +162,7 @@ export function ConfiguracionView() {
                   ) : estadoPiloto.conectado ? (
                     <span>Conectado a {estadoPiloto.url}</span>
                   ) : (
-                    <span>Vacío = usa proxy local si existe, o simulación local.</span>
+                    <span>Vacío = usa el proxy local (.env.local) si está configurado.</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
