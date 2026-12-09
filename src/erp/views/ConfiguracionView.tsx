@@ -140,7 +140,7 @@ export function ConfiguracionView() {
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="kit_… o clave de API"
+                  placeholder="kik_…"
                   className="h-9 rounded-lg border border-outline-variant bg-surface-container-low px-3 font-mono text-[12.5px] text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
                 />
               </label>
